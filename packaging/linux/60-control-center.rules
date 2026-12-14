@@ -1,0 +1,12 @@
+# Control Center: let logged-in users talk to the motherboard RGB controller
+# and write fan PWM values without root.
+#
+# Install:  sudo cp 60-control-center.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
+
+# ITE RGB Fusion 2 USB controllers (048D:5702, 048D:8297, 048D:5711)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="048d", ATTRS{idProduct}=="5702", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="048d", ATTRS{idProduct}=="8297", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="048d", ATTRS{idProduct}=="5711", TAG+="uaccess"
+
+# Super I/O fan control (it87 driver): make pwm files group-writable by "plugdev"
+ACTION=="add", SUBSYSTEM=="hwmon", ATTR{name}=="it86*|it87*", RUN+="/bin/sh -c 'chgrp plugdev /sys%p/pwm* && chmod g+w /sys%p/pwm*'"

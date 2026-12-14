@@ -1,0 +1,119 @@
+# Control Center
+
+Uma alternativa multiplataforma (Windows, Linux e macOS) ao GIGABYTE Control Center para placas-mãe
+GIGABYTE/AORUS: iluminação RGB, ventoinhas, sensores e informações do sistema. É um projeto independente,
+sem vínculo com a GIGABYTE.
+
+## Arquitetura
+
+```
+┌───────────────────────────────┐
+│  UI  (React + TypeScript)     │  src/          — Painel, Iluminação, Ventoinhas, Configurações
+└──────────────┬────────────────┘
+               │ comandos Tauri / evento "sensors"
+┌──────────────┴────────────────┐
+│  App  (Tauri 2, Rust)         │  src-tauri/    — estado, laço de 1,5 s (sensores + curvas), perfis
+└──────────────┬────────────────┘
+┌──────────────┴────────────────┐
+│  cc-core  (Rust, sem UI)      │  crates/cc-core — usado pelo app e pelo CLI `ccctl`
+│   rgb/      HID (hidapi)      │   ITE 048D:5702 / 8297 / 5711 ("RGB Fusion 2 USB")
+│   sensors/  sysinfo + hwmon   │
+│   fan/      curvas + backends │   Linux: hwmon pwm · Windows: planejado · macOS: n/d
+│   profile   JSON por usuário  │
+└───────────────────────────────┘
+```
+
+Equivalência com os módulos do GCC oficial:
+
+| GCC oficial                      | Aqui                    | Estado |
+|----------------------------------|-------------------------|--------|
+| `GBT_rgbMotherboard_UC`          | `cc-core::rgb`          | funcionando (validado na B760M GAMING WIFI) |
+| `MB.CPNT.EZTune.Fan`             | `cc-core::fan`          | Linux pronto; Windows depende de driver |
+| `MBStorage` (Storage)            | Painel → Armazenamento  | uso dos discos |
+| Monitor de hardware              | `cc-core::sensors`      | CPU, memória, temperaturas, RPM, tensões |
+| `MB.CPNT.EZTune.Overclock`       | —                       | fora do escopo por enquanto |
+| `GBT_MB_Update` (drivers/BIOS)   | —                       | fora do escopo (servidores proprietários) |
+
+## Suporte por plataforma
+
+| Recurso              | Windows | Linux | macOS |
+|----------------------|:------:|:-----:|:-----:|
+| Informações do sistema / placa | ✅ | ✅ | ✅ |
+| Carga de CPU / memória / discos | ✅ | ✅ | ✅ |
+| Temperaturas         | parcial¹ | ✅ | ✅ |
+| RPM e tensões da placa | ⏳² | ✅ (it87) | — |
+| Controle de ventoinhas | ⏳² | ✅ (it87) | — |
+| RGB da placa (USB)   | ✅ | ✅ (regra udev) | ✅ |
+
+¹ O Windows não expõe os sensores da placa sem driver de kernel.
+² Exige acesso ao chip Super I/O pelas portas de E/S, o que no Windows só é possível com um driver de
+kernel assinado. O plano é usar o [PawnIO](https://pawnio.eu/) (o mesmo do LibreHardwareMonitor).
+
+## RGB: validação e zonas
+
+O protocolo do controlador ITE (`crates/cc-core/src/rgb/fusion2_usb.rs`) foi **validado na
+B760M GAMING WIFI** (chip IT5701, firmware 3.5.7.0): a placa respondeu à identificação e os LEDs
+mudaram de cor. Nessa placa só a **zona 3** tem LEDs na própria placa (“LEDs da placa”). As outras
+zonas são conectores, que ficam ocultos até você ligar algo neles.
+
+- Placas conhecidas ficam em `crates/cc-core/src/rgb/layouts.rs`. Para adicionar uma, pinte cada zona
+  de uma cor (`ccctl rgb set <zona> static <cor> --write`) e anote quais acendem.
+- Na tela de Iluminação dá para renomear uma zona (clique no nome) e ocultar ou mostrar zonas.
+- O **modo simulação** (Configurações) continua disponível: monta os pacotes sem enviar, útil para
+  testar placas novas.
+- Se o GIGABYTE Control Center oficial estiver aberto, ele pode sobrescrever as cores. As cores ficam
+  na memória do controlador; reiniciar o PC ou aplicar de novo restaura o estado.
+
+## Desenvolvimento
+
+Pré-requisitos: Rust (stable), Node 20+.
+Linux: `libwebkit2gtk-4.1-dev librsvg2-dev libudev-dev` (Debian/Ubuntu). macOS: Xcode Command Line Tools.
+
+```bash
+npm install
+npm run tauri dev        # app completo com recarga automática
+npm run dev              # só a UI no navegador, com dados de demonstração
+cargo test -p cc-core    # testes do núcleo
+npm run tauri build      # instaladores (.msi/.exe, .deb/.rpm/.AppImage, .dmg)
+```
+
+O CI (`.github/workflows/build.yml`) compila e empacota nos três sistemas a cada push. Com uma tag `v*`
+ele cria um rascunho de release.
+
+### CLI `ccctl`
+
+```bash
+cargo run -p cc-core --bin ccctl -- info
+cargo run -p cc-core --bin ccctl -- sensors
+cargo run -p cc-core --bin ccctl -- fans
+cargo run -p cc-core --bin ccctl -- fan hwmon2/pwm1 60        # 60 %  (ou "auto")
+cargo run -p cc-core --bin ccctl -- rgb list
+cargo run -p cc-core --bin ccctl -- rgb set all pulse #ff5a00 80 6          # simulação
+cargo run -p cc-core --bin ccctl -- rgb set all pulse #ff5a00 80 6 --write  # envia
+```
+
+### Linux: permissões e driver
+
+```bash
+sudo cp packaging/linux/60-control-center.rules /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger
+sudo usermod -aG plugdev $USER                    # para escrever nos pwm
+sudo modprobe it87 ignore_resource_conflict=1     # chip Super I/O das placas GIGABYTE
+```
+
+O pacote `.deb` já instala a regra udev.
+
+## Configuração
+
+Perfis e preferências ficam em `settings.json`:
+Windows `%APPDATA%\control-center\`, Linux `~/.config/control-center/`,
+macOS `~/Library/Application Support/control-center/`.
+Na inicialização o perfil ativo é reaplicado. Ao fechar o app, as ventoinhas voltam para o controle da BIOS.
+
+## Próximos passos
+
+- Backend de ventoinhas/sensores para Windows via PawnIO (chip ITE IT86xx).
+- Mapear zonas de mais placas em `layouts.rs`.
+- Efeitos por LED nos conectores ARGB (D_LED1/2).
+- Importar perfis do GCC oficial (`usdata2.xml`, `Fan/Profile-*.xml`).
+- Ícone na bandeja e início com o sistema.

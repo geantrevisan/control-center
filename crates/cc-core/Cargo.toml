@@ -1,0 +1,25 @@
+[package]
+name = "cc-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Hardware layer of Control Center: RGB, sensors, fans, profiles."
+
+[lib]
+name = "cc_core"
+
+[[bin]]
+name = "ccctl"
+path = "src/bin/ccctl.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+log.workspace = true
+sysinfo = "0.37"
+dirs = "6"
+hidapi = { version = "2", default-features = false, features = ["linux-static-hidraw"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
