@@ -141,3 +141,10 @@ atualizações e precisam ser reinstaladas na mão com uma chave nova.
 - Efeitos por LED nos conectores ARGB (D_LED1/2).
 - Importar perfis do GCC oficial (`usdata2.xml`, `Fan/Profile-*.xml`).
 - Ícone na bandeja e início com o sistema.
+
+## Licença
+
+[MIT](LICENSE). O módulo `src-tauri/resources/LpcIO.bin` é do projeto
+[PawnIO.Modules](https://github.com/namazso/PawnIO.Modules), sob LGPL-2.1
+(`src-tauri/resources/LpcIO.COPYING.txt`), distribuído sem alterações.
+GIGABYTE, AORUS e RGB Fusion são marcas da GIGABYTE Technology; este projeto não é afiliado a ela.
