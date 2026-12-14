@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, type Effect, type RgbDevice, type ZoneSetting } from "../api";
+import { api, type Conflict, type Effect, type RgbDevice, type ZoneSetting } from "../api";
 
 const EFFECTS: { id: Effect; label: string }[] = [
   { id: "static", label: "Estático" },
@@ -23,6 +23,11 @@ export default function Lighting({ dryRun }: { dryRun: boolean }) {
   const [status, setStatus] = useState<{ ok: boolean; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
+  const [conflicts, setConflicts] = useState<Conflict[]>([]);
+  const checkConflicts = () => api.rgbConflicts().then(setConflicts).catch(() => setConflicts([]));
+  useEffect(() => {
+    checkConflicts();
+  }, []);
 
   const load = () => {
     setDevices(null);
@@ -85,6 +90,7 @@ export default function Lighting({ dryRun }: { dryRun: boolean }) {
     if (!device) return;
     setBusy(true);
     setStatus(null);
+    checkConflicts();
     try {
       setLog(await api.rgbApply(device, zones));
       setStatus({ ok: true, msg: dryRun ? "Simulado — nada foi enviado ao dispositivo." : "Aplicado." });
@@ -121,6 +127,20 @@ export default function Lighting({ dryRun }: { dryRun: boolean }) {
           {device.firmware ? ` · ${device.firmware}` : ""}
         </p>
       </header>
+
+      {conflicts.length > 0 && (
+        <div className="banner error conflicts">
+          <strong>Outro programa está controlando os LEDs, e suas cores podem ser sobrescritas:</strong>
+          <ul>
+            {conflicts.map((c) => (
+              <li key={c.id}>
+                {c.title}. <span className="muted">{c.fix}</span>
+              </li>
+            ))}
+          </ul>
+          <button className="link small" onClick={checkConflicts}>Verificar de novo</button>
+        </div>
+      )}
 
       {dryRun && (
         <div className="banner warn">

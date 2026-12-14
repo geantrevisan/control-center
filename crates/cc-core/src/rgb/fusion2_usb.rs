@@ -4,8 +4,11 @@
 //! The controller takes 64-byte HID feature reports with report id `0xCC`:
 //!
 //! * `CC 60`            - query; the following GET returns a device-info block
+//! * `CC 32 <bits>`     - per-LED "direct control" of the digital strips;
+//!                        `CC 32 00` turns it off so zone effects show again
+//! * `CC 31 <0|1>`      - audio "beat" mode
 //! * `CC 20+z <effect>` - program zone `z` (0..=7)
-//! * `CC 28 FF`         - commit all zones
+//! * `CC 28 FF [07]`    - commit all zones (`07` extra byte on the IT5711)
 //!
 //! Effect report layout (little endian):
 //!
@@ -22,10 +25,13 @@
 //! | 22  | 2x4  | periods (ms): in, out, hold, - |
 //! | 30  | 6    | effect parameters             |
 //!
-//! **This layout comes from public documentation of the protocol and has not
-//! yet been checked against a capture on every board.** The app therefore
-//! starts in dry-run mode and shows every packet, so it can be compared with a
-//! USB capture of the official software before writing to the device.
+//! The layout matches the official `DataFormat_8297` structure and was tested
+//! on a B760M GAMING WIFI (IT5701, firmware 3.5.7.0).
+//!
+//! Important: Windows Dynamic Lighting (through GIGABYTE's `GBT_DL_LIB`)
+//! drives the LEDs in direct mode. While that mode is on, zone effects are
+//! accepted but not shown, so `open` always sends `CC 32 00` first, as the
+//! official software does before every effect.
 
 use super::transport::{DryRunTransport, FeatureTransport, HidTransport, PacketLog, Report, REPORT_LEN};
 use super::{Effect, RgbController, RgbDeviceInfo, ZoneInfo, ZoneSetting};
@@ -37,7 +43,6 @@ const VENDOR_USAGE_PAGE: u16 = 0xFF89;
 const REPORT_ID: u8 = 0xCC;
 pub const ZONE_COUNT: u8 = 8;
 
-const EFFECT_OFF: u8 = 0;
 const EFFECT_STATIC: u8 = 1;
 const EFFECT_PULSE: u8 = 2;
 const EFFECT_FLASH: u8 = 3;
@@ -100,6 +105,9 @@ impl Fusion2Usb {
             info.firmware = parse_ident(&reply);
             me.info.firmware = info.firmware;
         }
+        // Leave direct (per-LED) mode and beat mode so zone effects are shown.
+        me.send(&packet_direct_control(0))?;
+        me.send(&packet_beat(false))?;
         Ok(me)
     }
 
@@ -125,7 +133,8 @@ impl RgbController for Fusion2Usb {
     }
 
     fn apply(&mut self) -> Result<()> {
-        self.send(&packet_apply())
+        let pkt = packet_apply(self.info.product_id);
+        self.send(&pkt)
     }
 
     fn packet_log(&self) -> Vec<String> {
@@ -145,10 +154,28 @@ pub fn packet_init() -> Report {
     r
 }
 
-pub fn packet_apply() -> Report {
+pub fn packet_apply(product_id: u16) -> Report {
     let mut r = blank();
     r[1] = 0x28;
     r[2] = 0xFF;
+    if product_id == 0x5711 {
+        r[3] = 0x07; // zones 8..10 on the larger chip
+    }
+    r
+}
+
+/// Bit mask of digital strips under direct (per-LED) control; 0 = none.
+pub fn packet_direct_control(strip_bits: u8) -> Report {
+    let mut r = blank();
+    r[1] = 0x32;
+    r[2] = strip_bits;
+    r
+}
+
+pub fn packet_beat(enable: bool) -> Report {
+    let mut r = blank();
+    r[1] = 0x31;
+    r[2] = enable as u8;
     r
 }
 
@@ -176,8 +203,11 @@ pub fn packet_effect(s: &ZoneSetting) -> Result<Report> {
     let mut periods = [0u16; 4];
     match s.effect {
         Effect::Off => {
-            r[11] = EFFECT_OFF;
-            r[12] = 0;
+            // Same as the official TurnOffLed(): static, black, full
+            // brightness. Effect 0 shows the stored colour instead.
+            r[11] = EFFECT_STATIC;
+            r[12] = 0xFF;
+            r[14..18].fill(0);
         }
         Effect::Static => r[11] = EFFECT_STATIC,
         Effect::Pulse => {
@@ -251,6 +281,22 @@ mod tests {
         let p = |r: &Report| u16::from_le_bytes([r[22], r[23]]);
         assert_eq!(p(&fast), 400);
         assert_eq!(p(&slow), 2400);
+    }
+
+    #[test]
+    fn off_is_static_black() {
+        let p = packet_effect(&setting(Effect::Off)).unwrap();
+        assert_eq!(p[11], EFFECT_STATIC);
+        assert_eq!(p[12], 0xFF);
+        assert_eq!(&p[14..18], &[0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn control_packets() {
+        assert_eq!(&packet_direct_control(0)[..3], &[0xCC, 0x32, 0x00]);
+        assert_eq!(&packet_beat(false)[..3], &[0xCC, 0x31, 0x00]);
+        assert_eq!(&packet_apply(0x5702)[..4], &[0xCC, 0x28, 0xFF, 0x00]);
+        assert_eq!(&packet_apply(0x5711)[..4], &[0xCC, 0x28, 0xFF, 0x07]);
     }
 
     #[test]

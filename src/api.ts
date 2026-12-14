@@ -24,6 +24,12 @@ export interface RgbDevice {
   zones: { index: number; name: string; hidden: boolean }[];
 }
 
+export interface Conflict {
+  id: string;
+  title: string;
+  fix: string;
+}
+
 export type SensorKind = "temperature" | "load" | "fan" | "voltage" | "memory";
 export interface Sensor {
   id: string;
@@ -103,6 +109,7 @@ export const api = {
       vendorId: d.vendor_id, productId: d.product_id, zone,
       name: patch.name ?? null, hidden: patch.hidden ?? null,
     }),
+  rgbConflicts: () => call<Conflict[]>("rgb_conflicts"),
   fans: () => call<FanState>("fans"),
   fanSetMode: (id: string, mode: FanMode) => call<void>("fan_set_mode", { id, mode }),
   getSettings: () => call<SettingsView>("get_settings"),
@@ -163,8 +170,8 @@ function mock(cmd: string, args?: Record<string, unknown>): unknown {
         driver: "fusion2-usb", firmware: null,
         zones: Array.from({ length: 8 }, (_, i) => ({
           index: i,
-          name: mockZones[i]?.name ?? (i === 2 ? "LEDs da placa" : `Zona ${i + 1}`),
-          hidden: mockZones[i]?.hidden ?? i !== 2,
+          name: mockZones[i]?.name ?? (i === 5 ? "LEDs da placa" : `Zona ${i + 1}`),
+          hidden: mockZones[i]?.hidden ?? i !== 5,
         })),
       }] satisfies RgbDevice[];
     case "rgb_zone_update": {
@@ -173,6 +180,12 @@ function mock(cmd: string, args?: Record<string, unknown>): unknown {
       if (args!.hidden != null) z.hidden = args!.hidden as boolean;
       return undefined;
     }
+    case "rgb_conflicts":
+      return [{
+        id: "dynamic_lighting",
+        title: "Iluminação Dinâmica do Windows está ligada",
+        fix: "Em Configurações > Personalização > Iluminação dinâmica, desligue \"Usar Iluminação Dinâmica nos meus dispositivos\".",
+      }] satisfies Conflict[];
     case "rgb_saved":
       return [];
     case "rgb_apply": {

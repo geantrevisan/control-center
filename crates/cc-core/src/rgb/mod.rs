@@ -1,5 +1,6 @@
 //! RGB lighting: shared types, device discovery, and drivers.
 
+pub mod conflicts;
 pub mod fusion2_usb;
 pub mod layouts;
 pub mod transport;

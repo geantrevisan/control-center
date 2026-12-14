@@ -10,8 +10,9 @@ use std::collections::BTreeMap;
 
 /// Zones confirmed by testing on real hardware: (board name, product id, [(zone, name)]).
 const KNOWN: &[(&str, u16, &[(u8, &str)])] = &[
-    // Tested 2026-12-14: only zone 3 (index 2) lights up on the board itself.
-    ("B760M GAMING WIFI", 0x5702, &[(2, "LEDs da placa")]),
+    // Tested 2026-12-14 (bisection, with Dynamic Lighting off): only zone 6
+    // (index 5, the first digital strip) is wired to LEDs on the board.
+    ("B760M GAMING WIFI", 0x5702, &[(5, "LEDs da placa")]),
 ];
 
 pub fn known_layout(board: &str, product_id: u16) -> Option<&'static [(u8, &'static str)]> {
@@ -79,9 +80,9 @@ mod tests {
     fn known_board_names_and_hides() {
         let mut d = dev();
         apply(&mut d, Some("b760m gaming wifi"), None);
-        assert_eq!(d.zones[2].name, "LEDs da placa");
-        assert!(!d.zones[2].hidden);
-        assert!(d.zones.iter().filter(|z| z.index != 2).all(|z| z.hidden));
+        assert_eq!(d.zones[5].name, "LEDs da placa");
+        assert!(!d.zones[5].hidden);
+        assert!(d.zones.iter().filter(|z| z.index != 5).all(|z| z.hidden));
     }
 
     #[test]
@@ -95,11 +96,11 @@ mod tests {
     fn overrides_win() {
         let mut d = dev();
         let mut ov = BTreeMap::new();
-        ov.insert(5, ZoneOverride { name: Some("Fita do gabinete".into()), hidden: Some(false) });
-        ov.insert(2, ZoneOverride { name: Some("  ".into()), hidden: None });
+        ov.insert(2, ZoneOverride { name: Some("Fita do gabinete".into()), hidden: Some(false) });
+        ov.insert(5, ZoneOverride { name: Some("  ".into()), hidden: None });
         apply(&mut d, Some("B760M GAMING WIFI"), Some(&ov));
-        assert_eq!(d.zones[5].name, "Fita do gabinete");
-        assert!(!d.zones[5].hidden);
-        assert_eq!(d.zones[2].name, "LEDs da placa", "blank name is ignored");
+        assert_eq!(d.zones[2].name, "Fita do gabinete");
+        assert!(!d.zones[2].hidden);
+        assert_eq!(d.zones[5].name, "LEDs da placa", "blank name is ignored");
     }
 }

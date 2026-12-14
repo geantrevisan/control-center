@@ -97,6 +97,12 @@ fn rgb_devices(state: State<'_, AppState>) -> Result<Vec<RgbDeviceInfo>> {
     Ok(devices)
 }
 
+/// Programs that would overwrite our colours (Windows Dynamic Lighting, GCC).
+#[tauri::command]
+fn rgb_conflicts() -> Vec<rgb::conflicts::Conflict> {
+    rgb::conflicts::detect()
+}
+
 /// Rename a zone and/or show/hide it. `None` leaves that field unchanged.
 #[tauri::command]
 fn rgb_zone_update(
@@ -282,6 +288,7 @@ pub fn run() {
             rgb_saved,
             rgb_apply,
             rgb_zone_update,
+            rgb_conflicts,
             fans,
             fan_set_mode,
             get_settings,

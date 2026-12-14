@@ -51,18 +51,22 @@ kernel assinado. O plano é usar o [PawnIO](https://pawnio.eu/) (o mesmo do Libr
 
 ## RGB: validação e zonas
 
-O protocolo do controlador ITE (`crates/cc-core/src/rgb/fusion2_usb.rs`) foi **validado na
-B760M GAMING WIFI** (chip IT5701, firmware 3.5.7.0): a placa respondeu à identificação e os LEDs
-mudaram de cor. Nessa placa só a **zona 3** tem LEDs na própria placa (“LEDs da placa”). As outras
-zonas são conectores, que ficam ocultos até você ligar algo neles.
+O protocolo do controlador ITE (`crates/cc-core/src/rgb/fusion2_usb.rs`) segue a estrutura oficial
+`DataFormat_8297` e foi **testado na B760M GAMING WIFI** (chip IT5701, firmware 3.5.7.0).
 
-- Placas conhecidas ficam em `crates/cc-core/src/rgb/layouts.rs`. Para adicionar uma, pinte cada zona
-  de uma cor (`ccctl rgb set <zona> static <cor> --write`) e anote quais acendem.
-- Na tela de Iluminação dá para renomear uma zona (clique no nome) e ocultar ou mostrar zonas.
-- O **modo simulação** (Configurações) continua disponível: monta os pacotes sem enviar, útil para
-  testar placas novas.
-- Se o GIGABYTE Control Center oficial estiver aberto, ele pode sobrescrever as cores. As cores ficam
-  na memória do controlador; reiniciar o PC ou aplicar de novo restaura o estado.
+- **Zonas:** nessa placa só a **zona 6** (a primeira fita digital) tem LEDs na própria placa
+  (“LEDs da placa”). As outras zonas são conectores e ficam ocultas até você ligar algo nelas.
+  Placas conhecidas ficam em `crates/cc-core/src/rgb/layouts.rs`. Para mapear uma placa nova, com a
+  Iluminação Dinâmica desligada, divida as zonas ao meio com
+  `ccctl rgb set <zona> static <cor> --write` até achar quais acendem.
+- **Desligar** é estático, preto, com brilho máximo, igual ao software oficial. O efeito `0` mostra a
+  cor guardada.
+- **Iluminação Dinâmica do Windows:** enquanto ela está ligada, o `GBT_DL_LIB` da GIGABYTE controla
+  os LEDs LED a LED e reaplica a cor de destaque do Windows. O app manda `CC 32 00` para sair desse
+  modo, mas ela volta a assumir. Desligue em Configurações > Personalização > Iluminação dinâmica.
+  A tela de Iluminação avisa quando detecta isso, e também quando o GCC oficial está aberto.
+- Na tela de Iluminação dá para renomear uma zona (clique no nome) e ocultar ou mostrar zonas. O
+  **modo simulação** (Configurações) monta os pacotes sem enviar.
 
 ## Desenvolvimento
 

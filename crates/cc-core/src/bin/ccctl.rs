@@ -98,6 +98,11 @@ fn rgb_set(rest: &[&str]) -> Result<()> {
     };
     let (brightness, speed) = (num(1, 100)?, num(2, 5)?);
 
+    if write {
+        for c in rgb::conflicts::detect() {
+            eprintln!("aviso: {}\n  {}", c.title, c.fix);
+        }
+    }
     let api = hidapi::HidApi::new()?;
     let dev = rgb::enumerate(&api).into_iter().next().ok_or_else(|| Error::NotFound("RGB controller".into()))?;
     let mut ctl = rgb::open(&api, &dev.id, !write)?;
