@@ -131,7 +131,7 @@ impl FanBackend for SuperIoFans {
             .filter_map(|(i, t)| {
                 t.map(|v| Sensor {
                     id: format!("{prefix}/temp{}", i + 1),
-                    label: format!("Placa: temperatura {}", i + 1),
+                    label: temp_label(&inner.chip, i),
                     kind: SensorKind::Temperature,
                     value: v as f32,
                     unit: "°C",
@@ -173,4 +173,25 @@ mod tests {
         assert!(super::fan_index("it8689e/fan0").is_err());
         assert!(super::fan_index("x").is_err());
     }
+}
+
+/// What each temperature input measures. GIGABYTE wires the IT8689E the same
+/// way on its boards: the official Control Center binds the CPU fan to input 3
+/// and the third system fan to input 5, and its sensor list (System 1, PCH,
+/// CPU, PCIEX16, VRM MOS, EC_TEMP1) follows the chip order.
+fn temp_label(chip: &Detected, i: usize) -> String {
+    const IT8689E: [&str; 6] = [
+        "Placa: sistema (ambiente)",
+        "Placa: chipset (PCH)",
+        "Placa: soquete da CPU",
+        "Placa: slot PCIe x16",
+        "Placa: VRM (MOSFETs)",
+        "Placa: EC_TEMP1 (sonda externa)",
+    ];
+    if chip.model.name.to_ascii_uppercase().contains("IT8689") {
+        if let Some(l) = IT8689E.get(i) {
+            return (*l).to_string();
+        }
+    }
+    format!("Placa: temperatura {}", i + 1)
 }

@@ -1,62 +1,53 @@
-import { useEffect, useState } from "react";
-import { api, isMock, onSensors, type Sensor } from "./api";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { api } from "./api";
+import { AppSidebar, type PageId } from "./components/layout/AppSidebar";
+import { Toaster } from "./components/ui/Feedback";
 import Dashboard from "./pages/Dashboard";
-import Lighting from "./pages/Lighting";
 import Fans from "./pages/Fans";
+import Lighting from "./pages/Lighting";
+import Profiles from "./pages/Profiles";
 import SettingsPage from "./pages/Settings";
+import { startTelemetry } from "./store/telemetry";
 import UpdateBanner from "./UpdateBanner";
-
-const PAGES = [
-  { id: "dashboard", label: "Painel" },
-  { id: "lighting", label: "Iluminação" },
-  { id: "fans", label: "Ventoinhas" },
-  { id: "settings", label: "Configurações" },
-] as const;
-type PageId = (typeof PAGES)[number]["id"];
 
 export default function App() {
   const [page, setPage] = useState<PageId>("dashboard");
-  const [sensors, setSensors] = useState<Sensor[]>([]);
-  const [dryRun, setDryRun] = useState(true);
+  const [dryRun, setDryRun] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    main.current?.scrollTo({ top: 0 });
+  }, [page]);
 
   useEffect(() => {
-    api.sensors().then(setSensors);
-    api.getSettings().then((s) => setDryRun(s.dry_run));
-    return onSensors(setSensors);
+    startTelemetry();
+    api.getSettings().then((s) => setDryRun(s.dry_run)).catch(() => undefined);
   }, []);
 
   return (
-    <div className="shell">
-      <nav className="sidebar">
-        <div className="brand">
-          <span className="brand-mark" />
-          Control Center
+    <div className="flex h-full bg-[radial-gradient(1200px_600px_at_85%_-10%,rgb(255_118_38/0.06),transparent),radial-gradient(900px_500px_at_30%_110%,rgb(0_184_255/0.05),transparent)]">
+      <AppSidebar page={page} onPage={setPage} dryRun={dryRun} />
+      <main ref={main} className="min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-[1680px] px-7 py-7 2xl:px-9">
+          <UpdateBanner />
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={page}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+            >
+              {page === "dashboard" && <Dashboard onOpenLighting={() => setPage("lighting")} />}
+              {page === "lighting" && <Lighting dryRun={dryRun} />}
+              {page === "fans" && <Fans />}
+              {page === "profiles" && <Profiles />}
+              {page === "settings" && <SettingsPage dryRun={dryRun} onDryRun={setDryRun} />}
+            </motion.div>
+          </AnimatePresence>
         </div>
-        {PAGES.map((p) => (
-          <button
-            key={p.id}
-            className={`nav-item ${page === p.id ? "active" : ""}`}
-            onClick={() => setPage(p.id)}
-          >
-            {p.label}
-          </button>
-        ))}
-        <div className="sidebar-foot">
-          {dryRun && (
-            <button className="pill warn" onClick={() => setPage("settings")}>
-              Modo simulação
-            </button>
-          )}
-          {isMock && <span className="pill">Demo (navegador)</span>}
-        </div>
-      </nav>
-      <main className="content">
-        <UpdateBanner />
-        {page === "dashboard" && <Dashboard sensors={sensors} />}
-        {page === "lighting" && <Lighting dryRun={dryRun} />}
-        {page === "fans" && <Fans sensors={sensors} />}
-        {page === "settings" && <SettingsPage dryRun={dryRun} onDryRun={setDryRun} />}
       </main>
+      <Toaster />
     </div>
   );
 }

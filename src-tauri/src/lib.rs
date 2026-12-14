@@ -2,7 +2,7 @@
 //! background loop that reads sensors and drives fan curves.
 
 use cc_core::fan::{self, FanBackend, FanEngine, FanInfo, FanMode};
-use cc_core::profile::{device_key, Settings};
+use cc_core::profile::{device_key, AppPrefs, Profile, Settings};
 use cc_core::rgb::layouts::{self, ZoneOverride};
 use cc_core::rgb::{self, RgbController, RgbDeviceInfo, ZoneSetting};
 use cc_core::sensors::{Sensor, SensorHub};
@@ -11,7 +11,11 @@ use cc_core::Result;
 use serde::Serialize;
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{Emitter, Manager, RunEvent, State};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Emitter, Manager, RunEvent, State, WindowEvent};
+
+mod autostart;
 
 const TICK: Duration = Duration::from_millis(1500);
 
@@ -185,14 +189,106 @@ fn fan_set_mode(state: State<'_, AppState>, id: String, mode: FanMode) -> Result
 struct SettingsView {
     dry_run: bool,
     config_path: String,
+    app: AppPrefs,
 }
 
 #[tauri::command]
 fn get_settings(state: State<'_, AppState>) -> SettingsView {
-    SettingsView {
-        dry_run: state.settings.lock().unwrap().dry_run,
-        config_path: Settings::path().display().to_string(),
+    let s = state.settings.lock().unwrap();
+    SettingsView { dry_run: s.dry_run, config_path: Settings::path().display().to_string(), app: s.app.clone() }
+}
+
+/// Tray / start-up behaviour. Registers or removes the start-up entry when it changes.
+#[tauri::command]
+fn set_app_prefs(state: State<'_, AppState>, prefs: AppPrefs) -> Result<AppPrefs> {
+    let mut s = state.settings.lock().unwrap();
+    if prefs.autostart != s.app.autostart {
+        autostart::set(prefs.autostart)?;
     }
+    s.app = prefs;
+    s.save()?;
+    Ok(s.app.clone())
+}
+
+// ---------------------------------------------------------------- profiles
+
+#[derive(Serialize)]
+struct ProfileSummary {
+    name: String,
+    /// RGB zones saved, across devices.
+    rgb_zones: usize,
+    /// Fans with a saved mode.
+    fans: usize,
+}
+
+#[derive(Serialize)]
+struct ProfilesView {
+    active: String,
+    profiles: Vec<ProfileSummary>,
+}
+
+fn profiles_view(s: &Settings) -> ProfilesView {
+    ProfilesView {
+        active: s.active_profile.clone(),
+        profiles: s
+            .profiles
+            .iter()
+            .map(|p| ProfileSummary {
+                name: p.name.clone(),
+                rgb_zones: p.rgb.values().map(Vec::len).sum(),
+                fans: p.fans.len(),
+            })
+            .collect(),
+    }
+}
+
+#[tauri::command]
+fn profiles_list(state: State<'_, AppState>) -> ProfilesView {
+    profiles_view(&state.settings.lock().unwrap())
+}
+
+/// New profile; with `copy_from` it duplicates that one.
+#[tauri::command]
+fn profile_create(state: State<'_, AppState>, name: String, copy_from: Option<String>) -> Result<ProfilesView> {
+    let mut s = state.settings.lock().unwrap();
+    s.create_profile(&name, copy_from.as_deref())?;
+    s.save()?;
+    Ok(profiles_view(&s))
+}
+
+#[tauri::command]
+fn profile_rename(state: State<'_, AppState>, old: String, new: String) -> Result<ProfilesView> {
+    let mut s = state.settings.lock().unwrap();
+    s.rename_profile(&old, &new)?;
+    s.save()?;
+    Ok(profiles_view(&s))
+}
+
+#[tauri::command]
+fn profile_delete(state: State<'_, AppState>, name: String) -> Result<ProfilesView> {
+    let (was_active, profile) = {
+        let mut s = state.settings.lock().unwrap();
+        let was_active = s.active_profile == name;
+        s.delete_profile(&name)?;
+        s.save()?;
+        (was_active, s.active().cloned())
+    };
+    if let (true, Some(p)) = (was_active, profile) {
+        apply_profile(&state, &p);
+    }
+    Ok(profiles_view(&state.settings.lock().unwrap()))
+}
+
+/// Make a profile active and apply its fans and lighting now.
+#[tauri::command]
+fn profile_activate(state: State<'_, AppState>, name: String) -> Result<Vec<String>> {
+    let profile = {
+        let mut s = state.settings.lock().unwrap();
+        let p = s.set_active(&name)?.clone();
+        s.save()?;
+        p
+    };
+    Ok(apply_profile(&state, &profile))
 }
 
 #[tauri::command]
@@ -207,32 +303,82 @@ fn set_dry_run(state: State<'_, AppState>, value: bool) -> Result<()> {
 
 // ------------------------------------------------------------------ setup
 
-/// Re-apply the saved profile at start-up.
-fn restore(state: &AppState) {
-    let settings = state.settings.lock().unwrap().clone();
-    let Some(profile) = settings.active().cloned() else { return };
-
+/// Apply a profile: its fan modes (other fans go back to the BIOS) and its
+/// lighting. Returns the problems found, if any, without stopping.
+fn apply_profile(state: &AppState, profile: &Profile) -> Vec<String> {
+    let mut problems = Vec::new();
     {
         let mut f = state.fans.lock().unwrap();
         let Fans { backend, engine } = &mut *f;
+        let current: Vec<String> = engine.modes.keys().cloned().collect();
+        for id in current.iter().filter(|id| !profile.fans.contains_key(*id)) {
+            if let Err(e) = engine.set_mode(backend.as_mut(), id, FanMode::Auto) {
+                problems.push(format!("ventoinha {id}: {e}"));
+            }
+        }
         for (id, mode) in &profile.fans {
             if let Err(e) = engine.set_mode(backend.as_mut(), id, mode.clone()) {
-                log::warn!("restore fan {id}: {e}");
+                problems.push(format!("ventoinha {id}: {e}"));
             }
         }
     }
 
-    if settings.dry_run {
-        return;
+    if state.settings.lock().unwrap().dry_run {
+        return problems;
     }
     let devices = state.with_hid(|api| Ok(rgb::enumerate(api))).unwrap_or_default();
     for d in devices {
         if let Some(zones) = profile.rgb.get(&device_key(d.vendor_id, d.product_id)) {
             if let Err(e) = state.rgb_apply(&d.id, zones) {
-                log::warn!("restore rgb {}: {e}", d.id);
+                problems.push(format!("RGB {}: {e}", d.name));
             }
         }
     }
+    for p in &problems {
+        log::warn!("apply profile {}: {p}", profile.name);
+    }
+    problems
+}
+
+/// Re-apply the saved profile at start-up.
+fn restore(state: &AppState) {
+    let profile = state.settings.lock().unwrap().active().cloned();
+    if let Some(p) = profile {
+        apply_profile(state, &p);
+    }
+}
+
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Abrir Control Center", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Sair (ventoinhas voltam ao BIOS)", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let mut tray = TrayIconBuilder::with_id("main")
+        .tooltip("Control Center")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, ev| match ev.id().as_ref() {
+            "open" => show_main(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, ev| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+                show_main(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
 }
 
 fn spawn_monitor(app: tauri::AppHandle) {
@@ -282,7 +428,32 @@ pub fn run() {
         .setup(|app| {
             restore(&app.state::<AppState>());
             spawn_monitor(app.handle().clone());
+            if let Err(e) = setup_tray(app) {
+                log::warn!("tray: {e}");
+            }
+            // The window starts hidden (no flash); stay in the tray only when the
+            // system launched us and the user asked for that.
+            let prefs = app.state::<AppState>().settings.lock().unwrap().app.clone();
+            // Keep the start-up entry in step with the setting: it also points the
+            // entry at this exe after an update or a move.
+            if prefs.autostart {
+                if let Err(e) = autostart::set(true) {
+                    log::warn!("autostart: {e}");
+                }
+            }
+            if !(autostart::launched_minimized() && prefs.start_minimized) {
+                show_main(app.handle());
+            }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let to_tray = window.state::<AppState>().settings.lock().unwrap().app.close_to_tray;
+                if to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             system_info,
@@ -296,6 +467,12 @@ pub fn run() {
             fan_set_mode,
             get_settings,
             set_dry_run,
+            set_app_prefs,
+            profiles_list,
+            profile_create,
+            profile_rename,
+            profile_delete,
+            profile_activate,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build app");

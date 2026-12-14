@@ -1,0 +1,108 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/* ------------------------------------------------------------------
+   Control Center — Dark Premium design tokens.
+   Every colour, radius and shadow used by the UI comes from here.
+   ------------------------------------------------------------------ */
+@theme {
+  --font-sans: "Inter Variable", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+
+  --color-bg: #070b12;
+  --color-bg-2: #0b111c;
+  --color-sidebar: #090f19;
+  --color-card: #111a28;
+  --color-card-2: #151f2e;
+  --color-line: #263449;
+  --color-line-soft: #1b2638;
+
+  --color-orange: #ff7626;
+  --color-orange-2: #ff9a43;
+  --color-cyan: #00b8ff;
+  --color-blue: #287bff;
+  --color-purple: #a855f7;
+  --color-green: #39e879;
+  --color-yellow: #f5c542;
+  --color-red: #ff4d5e;
+
+  --color-text: #f5f7fa;
+  --color-text-2: #9aa9bd;
+  --color-text-3: #64748b;
+
+  --radius-card: 16px;
+  --radius-ctl: 10px;
+
+  --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -16px rgb(0 0 0 / 0.7);
+  --shadow-glow-orange: 0 0 0 1px rgb(255 118 38 / 0.35), 0 8px 28px -8px rgb(255 118 38 / 0.45);
+  --shadow-glow-cyan: 0 0 24px -6px rgb(0 184 255 / 0.55);
+
+  --animate-pulse-soft: pulse-soft 2.4s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+}
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+@keyframes shimmer {
+  from { background-position: -400px 0; }
+  to { background-position: 400px 0; }
+}
+/* RGB preview effects */
+@keyframes rgb-pulse {
+  0%, 100% { opacity: 0.15; }
+  50% { opacity: 1; }
+}
+@keyframes rgb-flash {
+  0%, 8% { opacity: 1; }
+  9%, 100% { opacity: 0.08; }
+}
+@keyframes rgb-cycle {
+  from { filter: hue-rotate(0deg); }
+  to { filter: hue-rotate(360deg); }
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-bg text-text font-sans antialiased;
+    font-feature-settings: "cv11", "ss01", "tnum";
+    overflow: hidden;
+    user-select: none;
+  }
+  input, textarea, code, pre { user-select: text; }
+  ::selection { background: rgb(255 118 38 / 0.35); }
+  * { scrollbar-width: thin; scrollbar-color: #263449 transparent; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-orange); outline-offset: 2px; }
+}
+
+@layer components {
+  /* Range sliders share one look; the filled part comes from --fill (0..100%). */
+  .cc-range {
+    appearance: none;
+    height: 6px;
+    width: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--range-a, #ff7626), var(--range-b, #ff9a43)) 0 / var(--fill, 50%) 100% no-repeat, #1b2638;
+  }
+  .cc-range::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: #f5f7fa;
+    border: 3px solid var(--range-a, #ff7626);
+    box-shadow: 0 0 0 4px rgb(255 118 38 / 0.15);
+    transition: transform 120ms;
+  }
+  .cc-range:active::-webkit-slider-thumb { transform: scale(1.15); }
+  .cc-range:disabled { opacity: 0.4; }
+
+  .skeleton {
+    background: linear-gradient(90deg, #111a28 0, #1b2638 40%, #111a28 80%) 0 0 / 800px 100%;
+    animation: var(--animate-shimmer);
+  }
+}

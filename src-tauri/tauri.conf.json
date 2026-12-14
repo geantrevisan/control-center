@@ -13,10 +13,14 @@
     "windows": [
       {
         "title": "Control Center",
-        "width": 1180,
-        "height": 760,
-        "minWidth": 900,
-        "minHeight": 600
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1180,
+        "minHeight": 700,
+        "label": "main",
+        "visible": false,
+        "center": true,
+        "backgroundColor": "#070b12"
       }
     ],
     "security": {
