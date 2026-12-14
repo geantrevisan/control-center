@@ -2,6 +2,8 @@
 
 #[cfg(target_os = "linux")]
 pub mod hwmon;
+#[cfg(windows)]
+pub mod superio;
 
 use crate::sensors::Sensor;
 use crate::{Error, Result};
@@ -94,6 +96,10 @@ pub trait FanBackend: Send {
     fn fans(&mut self) -> Vec<FanInfo>;
     fn set_duty(&mut self, id: &str, duty: u8) -> Result<()>;
     fn set_auto(&mut self, id: &str) -> Result<()>;
+    /// Extra readings this backend can see (e.g. Super I/O temperatures on Windows).
+    fn sensors(&mut self) -> Vec<Sensor> {
+        Vec::new()
+    }
 }
 
 /// Platforms without a fan-control backend yet.
@@ -124,9 +130,7 @@ pub fn default_backend() -> Box<dyn FanBackend> {
     }
     #[cfg(windows)]
     {
-        Box::new(NoFanBackend(
-            "Fan control on Windows needs a signed kernel driver for the Super I/O chip; planned via PawnIO.",
-        ))
+        Box::new(superio::SuperIoFans::new())
     }
     #[cfg(target_os = "macos")]
     {

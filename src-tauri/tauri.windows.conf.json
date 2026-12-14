@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "resources/LpcIO.bin": "LpcIO.bin",
+      "resources/LpcIO.COPYING.txt": "LpcIO.COPYING.txt"
+    }
+  }
+}

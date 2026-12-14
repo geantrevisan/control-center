@@ -8,6 +8,7 @@ pub mod fan;
 pub mod profile;
 pub mod rgb;
 pub mod sensors;
+pub mod superio;
 pub mod system;
 
 pub use error::{Error, Result};

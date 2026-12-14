@@ -18,7 +18,7 @@ sem vínculo com a GIGABYTE.
 │  cc-core  (Rust, sem UI)      │  crates/cc-core — usado pelo app e pelo CLI `ccctl`
 │   rgb/      HID (hidapi)      │   ITE 048D:5702 / 8297 / 5711 ("RGB Fusion 2 USB")
 │   sensors/  sysinfo + hwmon   │
-│   fan/      curvas + backends │   Linux: hwmon pwm · Windows: planejado · macOS: n/d
+│   fan/      curvas + backends │   Linux: hwmon pwm · Windows: PawnIO · macOS: n/d
 │   profile   JSON por usuário  │
 └───────────────────────────────┘
 ```
@@ -28,7 +28,7 @@ Equivalência com os módulos do GCC oficial:
 | GCC oficial                      | Aqui                    | Estado |
 |----------------------------------|-------------------------|--------|
 | `GBT_rgbMotherboard_UC`          | `cc-core::rgb`          | funcionando (validado na B760M GAMING WIFI) |
-| `MB.CPNT.EZTune.Fan`             | `cc-core::fan`          | Linux pronto; Windows depende de driver |
+| `MB.CPNT.EZTune.Fan`             | `cc-core::fan`          | Linux (hwmon) e Windows (PawnIO)       |
 | `MBStorage` (Storage)            | Painel → Armazenamento  | uso dos discos |
 | Monitor de hardware              | `cc-core::sensors`      | CPU, memória, temperaturas, RPM, tensões |
 | `MB.CPNT.EZTune.Overclock`       | —                       | fora do escopo por enquanto |
@@ -41,13 +41,17 @@ Equivalência com os módulos do GCC oficial:
 | Informações do sistema / placa | ✅ | ✅ | ✅ |
 | Carga de CPU / memória / discos | ✅ | ✅ | ✅ |
 | Temperaturas         | parcial¹ | ✅ | ✅ |
-| RPM e tensões da placa | ⏳² | ✅ (it87) | — |
-| Controle de ventoinhas | ⏳² | ✅ (it87) | — |
+| RPM e tensões da placa | ✅² | ✅ (it87) | — |
+| Controle de ventoinhas | ✅² | ✅ (it87) | — |
 | RGB da placa (USB)   | ✅ | ✅ (regra udev) | ✅ |
 
 ¹ O Windows não expõe os sensores da placa sem driver de kernel.
-² Exige acesso ao chip Super I/O pelas portas de E/S, o que no Windows só é possível com um driver de
-kernel assinado. O plano é usar o [PawnIO](https://pawnio.eu/) (o mesmo do LibreHardwareMonitor).
+² Pelo [PawnIO](https://pawnio.eu/), driver assinado e de código aberto (o mesmo do LibreHardwareMonitor
+e do FanControl). Instale-o uma vez (`winget install namazso.PawnIO`). O app pede administrador ao abrir,
+porque o PawnIO só aceita programas elevados. O módulo `LpcIO.bin` (LGPL-2.1, PawnIO.Modules 0.2.12) vai
+junto no instalador. Testado na B760M GAMING WIFI (IT8689E): leitura, modo manual e devolução ao BIOS.
+Toda saída alterada é salva antes e restaurada exatamente ao voltar para Automático ou ao fechar o app.
+Diagnóstico: `ccctl superio` (só leitura) e `ccctl superio test <ventoinha> <duty%> [s]` (como admin).
 
 ## RGB: validação e zonas
 
@@ -116,7 +120,8 @@ Na inicialização o perfil ativo é reaplicado. Ao fechar o app, as ventoinhas 
 
 ## Próximos passos
 
-- Backend de ventoinhas/sensores para Windows via PawnIO (chip ITE IT86xx).
+- Serviço do Windows para as curvas continuarem com o app fechado e a janela sem administrador.
+- Nomes reais dos conectores (CPU_FAN, SYS_FAN…) e dos sensores de temperatura por placa.
 - Mapear zonas de mais placas em `layouts.rs`.
 - Efeitos por LED nos conectores ARGB (D_LED1/2).
 - Importar perfis do GCC oficial (`usdata2.xml`, `Fan/Profile-*.xml`).

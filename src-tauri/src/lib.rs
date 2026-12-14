@@ -240,11 +240,12 @@ fn spawn_monitor(app: tauri::AppHandle) {
         let mut hub = SensorHub::new();
         loop {
             std::thread::sleep(TICK);
-            let readings = hub.read();
+            let mut readings = hub.read();
             let state = app.state::<AppState>();
             {
                 let mut f = state.fans.lock().unwrap();
                 let Fans { backend, engine } = &mut *f;
+                readings.extend(backend.sensors());
                 for (id, e) in engine.tick(backend.as_mut(), &readings) {
                     log::warn!("fan {id}: {e}");
                 }
