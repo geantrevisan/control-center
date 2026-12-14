@@ -70,6 +70,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 
 .banner { padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; background: var(--panel-2); border: 1px solid var(--line); }
 .banner.warn { border-color: #5a4720; color: var(--warn); background: #241e10; }
+.banner.update { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-color: #1f4a6e; background: #0f1d2a; }
+.banner-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.banner-error { color: var(--err); margin-top: 4px; font-size: 12px; }
 .banner.error { border-color: #5a2525; color: var(--err); background: #241212; }
 
 /* dashboard */

@@ -4,6 +4,7 @@ import Dashboard from "./pages/Dashboard";
 import Lighting from "./pages/Lighting";
 import Fans from "./pages/Fans";
 import SettingsPage from "./pages/Settings";
+import UpdateBanner from "./UpdateBanner";
 
 const PAGES = [
   { id: "dashboard", label: "Painel" },
@@ -50,6 +51,7 @@ export default function App() {
         </div>
       </nav>
       <main className="content">
+        <UpdateBanner />
         {page === "dashboard" && <Dashboard sensors={sensors} />}
         {page === "lighting" && <Lighting dryRun={dryRun} />}
         {page === "fans" && <Fans sensors={sensors} />}

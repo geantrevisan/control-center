@@ -118,6 +118,21 @@ Windows `%APPDATA%\control-center\`, Linux `~/.config/control-center/`,
 macOS `~/Library/Application Support/control-center/`.
 Na inicialização o perfil ativo é reaplicado. Ao fechar o app, as ventoinhas voltam para o controle da BIOS.
 
+## Atualizações e versões
+
+O app procura versões novas ao abrir (e em Configurações > Procurar atualizações), consultando
+`releases/latest/download/latest.json` deste repositório. Os pacotes são assinados; o app recusa
+qualquer pacote que não confira com a chave pública em `tauri.conf.json`.
+
+Para publicar uma versão:
+1. Suba a versão em `Cargo.toml` (workspace), `package.json` e `src-tauri/tauri.conf.json`.
+2. Faça commit e crie a tag: `git tag v0.3.0 && git push origin master v0.3.0`.
+3. O CI gera os instaladores assinados e publica a Release com o `latest.json`.
+
+A chave privada fica nos segredos do repositório (`TAURI_SIGNING_PRIVATE_KEY` e
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Se ela se perder, as versões instaladas não aceitam mais
+atualizações e precisam ser reinstaladas na mão com uma chave nova.
+
 ## Próximos passos
 
 - Serviço do Windows para as curvas continuarem com o app fechado e a janela sem administrador.
