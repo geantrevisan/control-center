@@ -71,6 +71,10 @@ impl SensorHub {
             if !t.is_finite() || t <= 0.0 {
                 continue;
             }
+            // Graphics cards are reported by `gpu::GpuHub` with better names.
+            if cfg!(target_os = "linux") && is_gpu_component(c.label()) {
+                continue;
+            }
             out.push(Sensor {
                 id: format!("temp/{}", slug(c.label())),
                 label: c.label().to_string(),
@@ -91,4 +95,9 @@ pub(crate) fn slug(s: &str) -> String {
     s.chars()
         .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
         .collect()
+}
+
+fn is_gpu_component(label: &str) -> bool {
+    let l = label.to_ascii_lowercase();
+    ["amdgpu", "nvidia", "nouveau", "radeon"].iter().any(|g| l.contains(g))
 }

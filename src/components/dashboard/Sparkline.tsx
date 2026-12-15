@@ -1,7 +1,7 @@
 import { Area, AreaChart, ResponsiveContainer, YAxis } from "recharts";
 import type { HistoryPoint } from "../../store/telemetry";
 
-export function Sparkline({ data, k, color }: { data: HistoryPoint[]; k: "cpu" | "mem" | "temp"; color: string }) {
+export function Sparkline({ data, k, color }: { data: HistoryPoint[]; k: "cpu" | "mem" | "temp" | "gpu"; color: string }) {
   const id = `spark-${k}`;
   return (
     <div className="h-14 w-full">

@@ -5,6 +5,7 @@ import { AppSidebar, type PageId } from "./components/layout/AppSidebar";
 import { Toaster } from "./components/ui/Feedback";
 import Dashboard from "./pages/Dashboard";
 import Fans from "./pages/Fans";
+import GpuPage from "./pages/Gpu";
 import Lighting from "./pages/Lighting";
 import Profiles from "./pages/Profiles";
 import SettingsPage from "./pages/Settings";
@@ -38,7 +39,8 @@ export default function App() {
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2, ease: "easeOut" }}
             >
-              {page === "dashboard" && <Dashboard onOpenLighting={() => setPage("lighting")} />}
+              {page === "dashboard" && <Dashboard onOpenLighting={() => setPage("lighting")} onOpenGpu={() => setPage("gpu")} />}
+              {page === "gpu" && <GpuPage />}
               {page === "lighting" && <Lighting dryRun={dryRun} />}
               {page === "fans" && <Fans />}
               {page === "profiles" && <Profiles />}

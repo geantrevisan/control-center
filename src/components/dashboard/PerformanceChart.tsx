@@ -7,6 +7,7 @@ import { LoadingState } from "../ui/Feedback";
 const SERIES = [
   { key: "cpu", name: "CPU", color: "#ff7626", unit: "%" },
   { key: "mem", name: "Memória", color: "#00b8ff", unit: "%" },
+  { key: "gpu", name: "GPU", color: "#39e879", unit: "%" },
   { key: "temp", name: "Temp. máxima", color: "#a855f7", unit: "°C" },
 ] as const;
 
@@ -50,7 +51,7 @@ export function PerformanceChart() {
               <YAxis yAxisId="deg" orientation="right" domain={[20, 100]} stroke="#64748b" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} tickFormatter={(v) => `${v}°`} />
               <Tooltip content={<ChartTooltip />} cursor={{ stroke: "#263449" }} />
               <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: "#9aa9bd" }} />
-              {SERIES.map((s) => (
+              {SERIES.filter((s) => s.key !== "gpu" || history.some((p) => p.gpu != null)).map((s) => (
                 <Line
                   key={s.key} yAxisId={s.key === "temp" ? "deg" : "pct"} type="monotone" dataKey={s.key} name={s.name}
                   stroke={s.color} strokeWidth={2} dot={false} connectNulls isAnimationActive={false}

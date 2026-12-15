@@ -106,6 +106,50 @@ export interface ProfilesView {
   profiles: ProfileSummary[];
 }
 
+export type GpuVendor = "amd" | "nvidia" | "intel" | "other";
+/** One reading of one graphics card; fields the card does not report are null. */
+export interface GpuStatus {
+  id: string;
+  name: string;
+  vendor: GpuVendor;
+  backend: string;
+  driver: string | null;
+  temp_core: number | null;
+  temp_hotspot: number | null;
+  temp_mem: number | null;
+  load_core: number | null;
+  load_mem: number | null;
+  clock_core_mhz: number | null;
+  clock_mem_mhz: number | null;
+  vram_used_mb: number | null;
+  vram_total_mb: number | null;
+  power_w: number | null;
+  power_limit_w: number | null;
+  voltage_mv: number | null;
+  fan_rpm: number | null;
+  fan_pct: number | null;
+  pcie_lanes: number | null;
+  throttle: string[];
+}
+export type GpuEventKind = "reset" | "error" | "warning" | "hardware";
+export interface GpuEvent {
+  time: string;
+  kind: GpuEventKind;
+  source: string;
+  message: string;
+}
+export interface GpuErrors {
+  available: boolean;
+  source: string;
+  window_days: number;
+  resets: number;
+  errors: number;
+  warnings: number;
+  hardware: number;
+  hang_dumps: number;
+  events: GpuEvent[];
+}
+
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -116,6 +160,9 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 export const api = {
   systemInfo: () => call<SystemInfo>("system_info"),
   sensors: () => call<Sensor[]>("sensors"),
+  gpus: () => call<GpuStatus[]>("gpus"),
+  /** Reads the system log: a second or so. */
+  gpuErrors: () => call<GpuErrors>("gpu_errors"),
   rgbDevices: () => call<RgbDevice[]>("rgb_devices"),
   rgbSaved: (d: RgbDevice) =>
     call<ZoneSetting[]>("rgb_saved", { vendorId: d.vendor_id, productId: d.product_id }),
@@ -141,11 +188,11 @@ export const api = {
   profileActivate: (name: string) => call<string[]>("profile_activate", { name }),
 };
 
-export function onSensors(cb: (s: Sensor[]) => void): () => void {
+function onEvent<T>(event: string, cb: (v: T) => void): () => void {
   if (inTauri) {
     let un: UnlistenFn | undefined;
     let cancelled = false;
-    listen<Sensor[]>("sensors", (e) => cb(e.payload)).then((u) => {
+    listen<T>(event, (e) => cb(e.payload)).then((u) => {
       if (cancelled) u();
       else un = u;
     });
@@ -154,9 +201,12 @@ export function onSensors(cb: (s: Sensor[]) => void): () => void {
       un?.();
     };
   }
-  const t = setInterval(() => cb(mock("sensors") as Sensor[]), 1500);
+  const t = setInterval(() => cb(mock(event) as T), 1500);
   return () => clearInterval(t);
 }
+
+export const onSensors = (cb: (s: Sensor[]) => void) => onEvent("sensors", cb);
+export const onGpus = (cb: (g: GpuStatus[]) => void) => onEvent("gpus", cb);
 
 export const isMock = !inTauri;
 
@@ -175,8 +225,23 @@ const mockProfileOp = (fn: () => void): ProfilesView => {
 const mockZones: Record<number, { name?: string; hidden?: boolean }> = {};
 const mockModes: Record<string, FanMode> = {};
 
+const jitter = (v: number, d: number) => Math.round((v + (Math.random() - 0.5) * d) * 10) / 10;
+
+function mockGpu(): GpuStatus[] {
+  const load = jitter(38, 25);
+  return [{
+    id: "amd0", name: "AMD Radeon RX 9060 XT", vendor: "amd", backend: "ADL", driver: "Adrenalin 26.11.2",
+    temp_core: jitter(52 + load / 5, 1), temp_hotspot: jitter(58 + load / 4, 1), temp_mem: jitter(50, 1),
+    load_core: load, load_mem: jitter(load / 3, 2),
+    clock_core_mhz: Math.round(500 + load * 25), clock_mem_mhz: load > 20 ? 2518 : 1536,
+    vram_used_mb: 4210, vram_total_mb: 16304,
+    power_w: Math.round(21 + load * 1.4), power_limit_w: null, voltage_mv: Math.round(705 + load * 3),
+    fan_rpm: load > 30 ? Math.round(900 + load * 12) : 0, fan_pct: load > 30 ? Math.round(load / 2) : 0,
+    pcie_lanes: 16, throttle: [],
+  }];
+}
+
 function mock(cmd: string, args?: Record<string, unknown>): unknown {
-  const jitter = (v: number, d: number) => Math.round((v + (Math.random() - 0.5) * d) * 10) / 10;
   switch (cmd) {
     case "system_info":
       return {
@@ -200,7 +265,24 @@ function mock(cmd: string, args?: Record<string, unknown>): unknown {
         { id: "it8689e/temp5", label: "Placa: VRM (MOSFETs)", kind: "temperature", value: jitter(42, 1), unit: "°C" },
         { id: "hwmon2/fan1", label: "CPU_FAN", kind: "fan", value: jitter(1150, 40), unit: "RPM" },
         { id: "hwmon2/fan2", label: "SYS_FAN1", kind: "fan", value: jitter(820, 30), unit: "RPM" },
+        ...mockGpu().flatMap((g): Sensor[] => [
+          { id: `gpu/${g.id}/temp_core`, label: "GPU RX 9060 XT: núcleo", kind: "temperature", value: g.temp_core!, unit: "°C" },
+          { id: `gpu/${g.id}/temp_hotspot`, label: "GPU RX 9060 XT: hotspot", kind: "temperature", value: g.temp_hotspot!, unit: "°C" },
+          { id: `gpu/${g.id}/temp_mem`, label: "GPU RX 9060 XT: memória", kind: "temperature", value: g.temp_mem!, unit: "°C" },
+          { id: `gpu/${g.id}/load`, label: "GPU RX 9060 XT: uso", kind: "load", value: g.load_core!, unit: "%" },
+        ]),
       ] satisfies Sensor[];
+    case "gpus":
+      return mockGpu();
+    case "gpu_errors":
+      return {
+        available: true, source: "Log de eventos do Windows (demonstração)", window_days: 30,
+        resets: 1, errors: 0, warnings: 0, hardware: 0, hang_dumps: 1,
+        events: [{
+          time: new Date(Date.now() - 3 * 86_400_000).toISOString(), kind: "reset", source: "Display",
+          message: "O driver de vídeo amdkmdag parou de responder e foi recuperado com êxito.",
+        }],
+      } satisfies GpuErrors;
     case "rgb_devices":
       return [{
         id: "mock", vendor_id: 0x048d, product_id: 0x5702, name: "Motherboard RGB (ITE 5702)",

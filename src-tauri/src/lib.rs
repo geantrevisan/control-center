@@ -2,6 +2,7 @@
 //! background loop that reads sensors and drives fan curves.
 
 use cc_core::fan::{self, FanBackend, FanEngine, FanInfo, FanMode};
+use cc_core::gpu::{self, events::GpuErrors, GpuHub, GpuStatus};
 use cc_core::profile::{device_key, AppPrefs, Profile, Settings};
 use cc_core::rgb::layouts::{self, ZoneOverride};
 use cc_core::rgb::{self, RgbController, RgbDeviceInfo, ZoneSetting};
@@ -34,6 +35,7 @@ struct AppState {
     hid: Mutex<Option<hidapi::HidApi>>,
     rgb: Mutex<Option<OpenRgb>>,
     sensors: Mutex<Vec<Sensor>>,
+    gpus: Mutex<Vec<GpuStatus>>,
     fans: Mutex<Fans>,
     settings: Mutex<Settings>,
     /// Motherboard model, used to pick the known zone layout.
@@ -85,6 +87,22 @@ fn system_info() -> SystemInfo {
 #[tauri::command]
 fn sensors(state: State<'_, AppState>) -> Vec<Sensor> {
     state.sensors.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn gpus(state: State<'_, AppState>) -> Vec<GpuStatus> {
+    state.gpus.lock().unwrap().clone()
+}
+
+/// Reads the system log (spawns a process): kept off the UI thread.
+#[tauri::command]
+async fn gpu_errors() -> GpuErrors {
+    tauri::async_runtime::spawn_blocking(gpu::events::read)
+        .await
+        .unwrap_or_else(|e| {
+            log::warn!("gpu errors: {e}");
+            gpu::events::read()
+        })
 }
 
 #[tauri::command]
@@ -384,9 +402,14 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
 fn spawn_monitor(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         let mut hub = SensorHub::new();
+        // The vendor GPU libraries stay on this thread.
+        let mut gpu_hub = GpuHub::new();
         loop {
             std::thread::sleep(TICK);
             let mut readings = hub.read();
+            let gpus = gpu_hub.read();
+            // GPU temperatures join the shared list, so a case fan curve can follow them.
+            readings.extend(gpus.iter().flat_map(GpuStatus::sensors));
             let state = app.state::<AppState>();
             {
                 let mut f = state.fans.lock().unwrap();
@@ -398,6 +421,8 @@ fn spawn_monitor(app: tauri::AppHandle) {
             }
             *state.sensors.lock().unwrap() = readings.clone();
             let _ = app.emit("sensors", &readings);
+            *state.gpus.lock().unwrap() = gpus.clone();
+            let _ = app.emit("gpus", &gpus);
         }
     });
 }
@@ -416,6 +441,7 @@ pub fn run() {
         hid: Mutex::new(None),
         rgb: Mutex::new(None),
         sensors: Mutex::new(Vec::new()),
+        gpus: Mutex::new(Vec::new()),
         fans: Mutex::new(Fans { backend: fan::default_backend(), engine: FanEngine::default() }),
         settings: Mutex::new(Settings::load()),
         board: system::board_info().1,
@@ -458,6 +484,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             system_info,
             sensors,
+            gpus,
+            gpu_errors,
             rgb_devices,
             rgb_saved,
             rgb_apply,

@@ -14,6 +14,7 @@
 //! `rgb set` is a dry run (prints packets) unless `--write` is given.
 
 use cc_core::fan::{self, FanMode};
+use cc_core::gpu;
 use cc_core::rgb::{self, Color, Effect, ZoneSetting};
 use cc_core::sensors::SensorHub;
 use cc_core::{system, Error, Result};
@@ -38,6 +39,13 @@ fn run(args: &[String]) -> Result<()> {
             for s in hub.read() {
                 println!("{:<28} {:>9.1} {:<4} {}", s.id, s.value, s.unit, s.label);
             }
+        }
+        ["gpu"] => {
+            let mut hub = gpu::GpuHub::new();
+            println!("{}", serde_json::to_string_pretty(&hub.read())?);
+        }
+        ["gpu", "errors"] => {
+            println!("{}", serde_json::to_string_pretty(&gpu::events::read())?);
         }
         ["fans"] => {
             let mut b = fan::default_backend();
@@ -82,7 +90,7 @@ fn run(args: &[String]) -> Result<()> {
         ["superio"] => superio()?,
         ["superio", "test", fan, duty, rest @ ..] => superio_test(fan, duty, rest.first().copied())?,
         _ => {
-            eprintln!("usage: ccctl info | sensors | fans | fan <id> auto|<duty> | rgb list | rgb set <zone|all> <effect> [#rrggbb] [bri%] [speed] [--write]");
+            eprintln!("usage: ccctl info | sensors | gpu | gpu errors | fans | fan <id> auto|<duty> | rgb list | rgb set <zone|all> <effect> [#rrggbb] [bri%] [speed] [--write]");
             std::process::exit(2);
         }
     }

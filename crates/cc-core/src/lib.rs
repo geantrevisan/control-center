@@ -5,6 +5,7 @@
 
 pub mod error;
 pub mod fan;
+pub mod gpu;
 pub mod profile;
 pub mod rgb;
 pub mod sensors;

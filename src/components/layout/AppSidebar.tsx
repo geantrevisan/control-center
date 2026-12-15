@@ -1,4 +1,4 @@
-import { CircuitBoard, Fan, House, Layers, Settings, Sparkles, type LucideIcon } from "lucide-react";
+import { CircuitBoard, Fan, Gpu, House, Layers, Settings, Sparkles, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { isMock } from "../../api";
@@ -6,9 +6,10 @@ import { useTelemetry } from "../../store/telemetry";
 import { currentVersion } from "../../updater";
 import { Icon } from "../ui/Icon";
 
-export type PageId = "dashboard" | "lighting" | "fans" | "profiles" | "settings";
+export type PageId = "dashboard" | "gpu" | "lighting" | "fans" | "profiles" | "settings";
 export const PAGES: { id: PageId; label: string; icon: LucideIcon }[] = [
   { id: "dashboard", label: "Painel", icon: House },
+  { id: "gpu", label: "Placa de vídeo", icon: Gpu },
   { id: "lighting", label: "Iluminação RGB", icon: Sparkles },
   { id: "fans", label: "Ventoinhas", icon: Fan },
   { id: "profiles", label: "Perfis", icon: Layers },

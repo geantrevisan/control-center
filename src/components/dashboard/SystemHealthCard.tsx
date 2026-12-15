@@ -2,20 +2,16 @@ import { Bell, CircleCheck, Fan, HeartPulse, Thermometer, TriangleAlert, type Lu
 import type { FanState } from "../../api";
 import type { RgbSummary } from "../../hooks/useRgbSummary";
 import { fmtTemp } from "../../lib/format";
-import { maxTemp, temperatures, tempTone } from "../../lib/sensors";
+import { gpuAlerts, gpuErrorAlerts, type Alert } from "../../lib/gpu";
+import { maxTemp, systemTemperatures, tempTone } from "../../lib/sensors";
 import { useTelemetry } from "../../store/telemetry";
 import { Card } from "../ui/Card";
 import { CircularGauge } from "../ui/CircularGauge";
 import { Icon } from "../ui/Icon";
 import { StatusBadge, type BadgeTone } from "../ui/StatusBadge";
 
-interface Alert {
-  level: "error" | "warn" | "info";
-  text: string;
-}
-
 /** Health is only "Saudável" when there is data to back it and nothing is wrong. */
-export function assessHealth(input: { live: boolean; sensorsKnown: boolean; temps: number; hottest: number | null; fans: FanState | null; rgb: RgbSummary | null }) {
+export function assessHealth(input: { live: boolean; sensorsKnown: boolean; temps: number; hottest: number | null; fans: FanState | null; rgb: RgbSummary | null; gpu?: Alert[] }) {
   const alerts: Alert[] = [];
   if (!input.live) alerts.push({ level: "warn", text: "Sem leituras recentes dos sensores" });
   const tone = tempTone(input.hottest);
@@ -26,8 +22,11 @@ export function assessHealth(input: { live: boolean; sensorsKnown: boolean; temp
     const mode = input.fans?.modes[f.id]?.mode ?? "auto";
     if (mode !== "auto" && f.rpm === 0) alerts.push({ level: "error", text: `${f.label} parada em modo ${mode === "fixed" ? "fixo" : "curva"}` });
   }
+  alerts.push(...(input.gpu ?? []));
   for (const c of input.rgb?.conflicts ?? []) alerts.push({ level: "info", text: c.title });
 
+  const rank = { error: 0, warn: 1, info: 2 } as const;
+  alerts.sort((a, b) => rank[a.level] - rank[b.level]);
   const errors = alerts.filter((a) => a.level === "error").length;
   const warns = alerts.filter((a) => a.level === "warn").length;
   const enoughData = input.live && input.sensorsKnown && input.temps > 0 && input.fans != null;
@@ -45,10 +44,12 @@ export function assessHealth(input: { live: boolean; sensorsKnown: boolean; temp
 export function SystemHealthCard({ fans, rgb }: { fans: FanState | null; rgb: RgbSummary | null }) {
   const sensors = useTelemetry((s) => s.sensors);
   const lastUpdate = useTelemetry((s) => s.lastUpdate);
+  const gpus = useTelemetry((s) => s.gpus);
+  const gpuErrors = useTelemetry((s) => s.gpuErrors);
   const live = lastUpdate != null && Date.now() - lastUpdate < 6000;
-  const temps = temperatures(sensors);
+  const temps = systemTemperatures(sensors);
   const hottest = maxTemp(sensors);
-  const { alerts, status, score } = assessHealth({ live, sensorsKnown: lastUpdate != null, temps: temps.length, hottest, fans, rgb });
+  const { alerts, status, score } = assessHealth({ live, sensorsKnown: lastUpdate != null, temps: temps.length, hottest, fans, rgb, gpu: [...gpus.flatMap(gpuAlerts), ...gpuErrorAlerts(gpuErrors)] });
   const spinning = fans?.fans.filter((f) => (f.rpm ?? 0) > 0).length ?? 0;
   const color = status.tone === "ok" ? ["#39e879", "#00b8ff"] : status.tone === "error" ? ["#ff4d5e", "#ff7626"] : status.tone === "warn" ? ["#f5c542", "#ff7626"] : ["#64748b", "#64748b"];
 

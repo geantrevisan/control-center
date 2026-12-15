@@ -2,7 +2,7 @@ import { Thermometer } from "lucide-react";
 import { motion } from "motion/react";
 import type { Sensor } from "../../api";
 import { clamp, fmtTemp } from "../../lib/format";
-import { temperatures, tempTone } from "../../lib/sensors";
+import { systemTemperatures, tempTone } from "../../lib/sensors";
 import { useTelemetry } from "../../store/telemetry";
 import { Card } from "../ui/Card";
 import { EmptyState, LoadingState } from "../ui/Feedback";
@@ -35,7 +35,7 @@ export function TemperatureSensor({ s }: { s: Sensor }) {
 export function TemperatureCard() {
   const sensors = useTelemetry((s) => s.sensors);
   const lastUpdate = useTelemetry((s) => s.lastUpdate);
-  const temps = temperatures(sensors);
+  const temps = systemTemperatures(sensors);
   return (
     <Card title="Temperaturas" subtitle={temps.length ? `${temps.length} sensores` : undefined} icon={Thermometer} accent="red">
       {lastUpdate == null ? (

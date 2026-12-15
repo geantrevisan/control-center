@@ -155,6 +155,8 @@ function UpdatesCard() {
 function DiagnosticsCard() {
   const sensors = useTelemetry((s) => s.sensors);
   const info = useTelemetry((s) => s.info);
+  const gpus = useTelemetry((s) => s.gpus);
+  const gpuErrors = useTelemetry((s) => s.gpuErrors);
   const { state: fans } = useFans(5000);
   const [rgb, setRgb] = useState<string>("…");
   const [conflicts, setConflicts] = useState<string[]>([]);
@@ -167,6 +169,8 @@ function DiagnosticsCard() {
     ["BIOS", info?.bios_version ?? "—"],
     ["Ventoinhas", fans ? `${fans.backend} · ${fans.fans.length} detectadas${fans.limitation ? ` · ${fans.limitation}` : ""}` : "…"],
     ["Sensores", `${sensors.length} leituras · ${temperatures(sensors).length} temperaturas`],
+    ["Placa de vídeo", gpus.length ? gpus.map((g) => `${g.name} · ${g.backend}${g.driver ? ` · ${g.driver}` : ""}`).join("; ") : "sem telemetria"],
+    ["Erros da GPU", gpuErrors ? (gpuErrors.available ? `${gpuErrors.resets} resets · ${gpuErrors.errors} erros · ${gpuErrors.hardware} hardware (${gpuErrors.window_days} dias)` : "log indisponível") : "…"],
     ["RGB", rgb],
     ["Conflitos RGB", conflicts.length ? conflicts.join("; ") : "nenhum"],
   ];
