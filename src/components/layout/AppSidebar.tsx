@@ -1,7 +1,7 @@
 import { CircuitBoard, Fan, Gpu, House, Layers, Settings, Sparkles, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
-import { isMock } from "../../api";
+import { isMock, isShot } from "../../api";
 import { useTelemetry } from "../../store/telemetry";
 import { currentVersion } from "../../updater";
 import { Icon } from "../ui/Icon";
@@ -93,7 +93,7 @@ export function AppSidebar({ page, onPage, dryRun }: { page: PageId; onPage: (p:
             Modo simulação (RGB) ativo
           </button>
         )}
-        {isMock && <div className="rounded-lg bg-cyan/8 px-2.5 py-1.5 text-cyan ring-1 ring-cyan/20">Demonstração no navegador</div>}
+        {isMock && !isShot && <div className="rounded-lg bg-cyan/8 px-2.5 py-1.5 text-cyan ring-1 ring-cyan/20">Demonstração no navegador</div>}
         <div className="flex items-center justify-between text-text-3">
           <span className="flex items-center gap-2">
             <span className={`size-2 rounded-full ${live ? "animate-pulse-soft bg-green shadow-[0_0_8px_#39e879]" : "bg-text-3"}`} />

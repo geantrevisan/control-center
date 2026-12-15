@@ -209,6 +209,11 @@ export const onSensors = (cb: (s: Sensor[]) => void) => onEvent("sensors", cb);
 export const onGpus = (cb: (g: GpuStatus[]) => void) => onEvent("gpus", cb);
 
 export const isMock = !inTauri;
+/**
+ * Browser demo used for the README pictures (`?shot&page=gpu`): no demo badge,
+ * the package version, a clean system (no RGB conflict, no driver errors).
+ */
+export const isShot = isMock && typeof location !== "undefined" && new URLSearchParams(location.search).has("shot");
 
 // ------------------------------------------------------------------ mock
 
@@ -223,7 +228,16 @@ const mockProfileOp = (fn: () => void): ProfilesView => {
   return structuredClone(mockProfiles);
 };
 const mockZones: Record<number, { name?: string; hidden?: boolean }> = {};
-const mockModes: Record<string, FanMode> = {};
+const mockModes: Record<string, FanMode> = isShot
+  ? {
+      "hwmon2/pwm1": { mode: "curve", sensor: "temp/cpu_package", curve: { points: [
+        { temp: 30, duty: 30 }, { temp: 50, duty: 45 }, { temp: 65, duty: 65 }, { temp: 75, duty: 85 }, { temp: 85, duty: 100 },
+      ] } },
+      "hwmon2/pwm2": { mode: "curve", sensor: "gpu/amd0/temp_hotspot", curve: { points: [
+        { temp: 40, duty: 30 }, { temp: 60, duty: 40 }, { temp: 75, duty: 60 }, { temp: 90, duty: 100 },
+      ] } },
+    }
+  : {};
 
 const jitter = (v: number, d: number) => Math.round((v + (Math.random() - 0.5) * d) * 10) / 10;
 
@@ -245,7 +259,7 @@ function mock(cmd: string, args?: Record<string, unknown>): unknown {
   switch (cmd) {
     case "system_info":
       return {
-        os: "Windows", os_version: "Windows 11 Pro (demo)", hostname: "demo",
+        os: "Windows", os_version: isShot ? "Windows 11 Pro" : "Windows 11 Pro (demo)", hostname: isShot ? "PC" : "demo",
         board_vendor: "Gigabyte Technology Co., Ltd.", board_name: "B760M GAMING WIFI",
         bios_version: "F14", cpu: "Intel(R) Core(TM) i5-14600K", cpu_cores: 20,
         memory_total: 42704281600,
@@ -275,6 +289,12 @@ function mock(cmd: string, args?: Record<string, unknown>): unknown {
     case "gpus":
       return mockGpu();
     case "gpu_errors":
+      if (isShot) {
+        return {
+          available: true, source: "Log de eventos do Windows (Sistema)", window_days: 30,
+          resets: 0, errors: 0, warnings: 0, hardware: 0, hang_dumps: 0, events: [],
+        } satisfies GpuErrors;
+      }
       return {
         available: true, source: "Log de eventos do Windows (demonstração)", window_days: 30,
         resets: 1, errors: 0, warnings: 0, hardware: 0, hang_dumps: 1,
@@ -300,6 +320,7 @@ function mock(cmd: string, args?: Record<string, unknown>): unknown {
       return undefined;
     }
     case "rgb_conflicts":
+      if (isShot) return [];
       return [{
         id: "dynamic_lighting",
         title: "Iluminação Dinâmica do Windows está ligada",

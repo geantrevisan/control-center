@@ -11,7 +11,7 @@ import { errorText } from "../lib/format";
 import { temperatures } from "../lib/sensors";
 import { useTelemetry } from "../store/telemetry";
 import { toast } from "../store/toast";
-import { currentVersion, findUpdate, installUpdate, type Update } from "../updater";
+import { checkForUpdates, useUpdates } from "../store/updates";
 
 export default function SettingsPage({ dryRun, onDryRun }: { dryRun: boolean; onDryRun: (v: boolean) => void }) {
   const [s, setS] = useState<SettingsView | null>(null);
@@ -103,25 +103,8 @@ function Setting({ title, desc, control }: { title: string; desc: ReactNode; con
 }
 
 function UpdatesCard() {
-  const [version, setVersion] = useState("");
-  const [st, setSt] = useState<{ phase: "idle" | "checking" | "none" | "found" | "installing"; update?: Update; error?: string; progress?: number | null }>({ phase: "idle" });
-  useEffect(() => {
-    currentVersion().then(setVersion).catch(() => undefined);
-  }, []);
-  const check = async () => {
-    setSt({ phase: "checking" });
-    try {
-      const u = await findUpdate();
-      setSt(u ? { phase: "found", update: u } : { phase: "none" });
-    } catch (e) {
-      setSt({ phase: "idle", error: errorText(e) });
-    }
-  };
-  const install = () => {
-    const u = st.update!;
-    setSt({ phase: "installing", update: u, progress: null });
-    installUpdate(u, (p) => setSt((x) => ({ ...x, progress: p }))).catch((e) => setSt({ phase: "found", update: u, error: errorText(e) }));
-  };
+  const { version, phase, update, error, checkedAt, openWhatsNew } = useUpdates();
+  const open = () => useUpdates.setState({ dialogOpen: true });
   return (
     <Card
       title="Atualizações"
@@ -129,25 +112,26 @@ function UpdatesCard() {
       icon={RefreshCw}
       accent="cyan"
       action={
-        st.phase === "found" ? (
-          <Button size="sm" variant="primary" onClick={install}>Atualizar agora</Button>
+        phase === "found" || phase === "installing" ? (
+          <Button size="sm" variant="primary" onClick={open}>Ver atualização</Button>
         ) : (
-          <Button size="sm" icon={RefreshCw} loading={st.phase === "checking" || st.phase === "installing"} onClick={check}>
-            {st.phase === "checking" ? "Procurando…" : "Procurar"}
+          <Button size="sm" icon={RefreshCw} loading={phase === "checking"} onClick={() => checkForUpdates(true)}>
+            {phase === "checking" ? "Procurando…" : "Procurar"}
           </Button>
         )
       }
       bodyClassName="gap-3"
     >
       <p className="text-xs leading-relaxed text-text-3">
-        O app procura versões novas ao abrir. Os pacotes são assinados e conferidos antes de instalar; o app reinicia sozinho.
+        O app procura versões novas ao abrir e a cada 6 horas. Os pacotes são assinados e conferidos antes de instalar; o app reinicia sozinho.
       </p>
-      {st.phase === "none" && <StatusBadge tone="ok">Você está na versão mais recente</StatusBadge>}
-      {st.phase === "found" && <StatusBadge tone="orange">Versão {st.update?.version} disponível</StatusBadge>}
-      {st.phase === "installing" && (
-        <StatusBadge tone="info">{st.progress == null ? "Baixando…" : `Baixando… ${Math.round(st.progress * 100)}%`}</StatusBadge>
-      )}
-      {st.error && <Banner tone="error" title="Falha ao verificar ou instalar">{st.error}</Banner>}
+      <div className="flex flex-wrap items-center gap-2">
+        {phase === "none" && <StatusBadge tone="ok">Você está na versão mais recente</StatusBadge>}
+        {(phase === "found" || phase === "installing") && <StatusBadge tone="orange">Versão {update?.version} disponível</StatusBadge>}
+        <Button size="sm" variant="ghost" icon={Sparkles} onClick={openWhatsNew} disabled={!version}>Novidades desta versão</Button>
+      </div>
+      {checkedAt && <p className="text-[11px] text-text-3">Última verificação às {new Date(checkedAt).toLocaleTimeString("pt-BR")}</p>}
+      {phase === "error" && error && <Banner tone="error" title="Falha ao procurar atualizações">{error}</Banner>}
     </Card>
   );
 }

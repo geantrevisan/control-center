@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { api } from "./api";
-import { AppSidebar, type PageId } from "./components/layout/AppSidebar";
+import { api, isMock } from "./api";
+import { AppSidebar, PAGES, type PageId } from "./components/layout/AppSidebar";
 import { Toaster } from "./components/ui/Feedback";
 import Dashboard from "./pages/Dashboard";
 import Fans from "./pages/Fans";
@@ -10,10 +10,17 @@ import Lighting from "./pages/Lighting";
 import Profiles from "./pages/Profiles";
 import SettingsPage from "./pages/Settings";
 import { startTelemetry } from "./store/telemetry";
-import UpdateBanner from "./UpdateBanner";
+import { UpdateDialog, WhatsNewDialog } from "./UpdateDialogs";
+import { startUpdates } from "./store/updates";
+
+/** Browser demo only: `?page=gpu` opens that page (used for the README pictures). */
+function initialPage(): PageId {
+  const p = isMock ? new URLSearchParams(location.search).get("page") : null;
+  return PAGES.some((x) => x.id === p) ? (p as PageId) : "dashboard";
+}
 
 export default function App() {
-  const [page, setPage] = useState<PageId>("dashboard");
+  const [page, setPage] = useState<PageId>(initialPage);
   const [dryRun, setDryRun] = useState(false);
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -22,6 +29,7 @@ export default function App() {
 
   useEffect(() => {
     startTelemetry();
+    startUpdates();
     api.getSettings().then((s) => setDryRun(s.dry_run)).catch(() => undefined);
   }, []);
 
@@ -30,7 +38,6 @@ export default function App() {
       <AppSidebar page={page} onPage={setPage} dryRun={dryRun} />
       <main ref={main} className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[1680px] px-7 py-7 2xl:px-9">
-          <UpdateBanner />
           <AnimatePresence mode="wait">
             <motion.div
               key={page}
@@ -50,6 +57,8 @@ export default function App() {
         </div>
       </main>
       <Toaster />
+      <UpdateDialog />
+      <WhatsNewDialog />
     </div>
   );
 }

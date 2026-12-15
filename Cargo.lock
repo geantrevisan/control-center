@@ -260,7 +260,7 @@ dependencies = [
 
 [[package]]
 name = "cc-core"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "dirs 6.0.0",
  "hidapi",
@@ -349,7 +349,7 @@ dependencies = [
 
 [[package]]
 name = "control-center"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "cc-core",
  "dirs 6.0.0",

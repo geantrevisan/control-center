@@ -58,6 +58,24 @@ jobs:
             echo "extra=--config src-tauri/tauri.noupdater.conf.json" >> "$GITHUB_OUTPUT"
           fi
 
+      # The release text (also shown in the app's update dialog) is the
+      # CHANGELOG.md section of the tag's version.
+      - name: Release notes
+        id: notes
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          body=$(awk -v v="$v" '/^## /{p = (index($0, "## " v " ") == 1 || $0 == "## " v); if (p) next} p' CHANGELOG.md)
+          [ -z "$body" ] && body="Veja o CHANGELOG.md."
+          {
+            echo "body<<__NOTES__"
+            echo "$body"
+            echo
+            echo "---"
+            echo "Baixe o instalador do seu sistema abaixo. Quem já tem o app recebe esta versão pela atualização automática."
+            echo "__NOTES__"
+          } >> "$GITHUB_OUTPUT"
+
       # On a v* tag this publishes the release (not a draft, so the
       # app's ".../releases/latest/download/latest.json" endpoint sees it).
       - uses: tauri-apps/tauri-action@v0
@@ -69,7 +87,7 @@ jobs:
           args: ${{ matrix.args }} ${{ steps.sign.outputs.extra }}
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: "Control Center ${{ github.ref_name }}"
-          releaseBody: "Baixe o instalador do seu sistema abaixo. Quem já tem o app recebe esta versão pela atualização automática."
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           includeUpdaterJson: true
 

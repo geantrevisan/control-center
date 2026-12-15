@@ -63,7 +63,7 @@ function GpuSection({ g }: { g: GpuStatus }) {
           {alerts.map((a) => a.text).join(" · ")}
         </Banner>
       )}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 2xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 min-[1780px]:grid-cols-4">
         <Card title="Uso" subtitle={g.name} icon={Activity} accent="green">
           <div className="flex items-center gap-5">
             <CircularGauge value={g.load_core} from="#39e879" to="#00b8ff" sub="núcleo" />
